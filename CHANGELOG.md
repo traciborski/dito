@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- Add an opt-in **Start at login** toggle to the Windows tray menu.
+
 ## 0.5.0
 
 - Hide individual entries from list previews and content search without affecting recall.
