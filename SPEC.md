@@ -6,9 +6,10 @@
   sessions (Avalonia), and GNOME Shell 50 on Wayland (Shell extension). All use
   .NET 10 LTS and bundled SQLite FTS5 for history. No application network
   traffic or telemetry. Other Wayland desktops and macOS are not supported.
-- Start manually; one instance per user per Windows session or X11 display.
-  No startup registration, synchronization, encryption, pinning, standalone images,
-  bulk deletion, or automatic pruning.
+- Start manually by default; one instance per user per Windows session or X11
+  display. Windows offers opt-in startup at sign-in. GNOME Shell loads enabled
+  extensions itself. No X11 startup registration, synchronization, encryption,
+  pinning, standalone images, bulk deletion, or automatic pruning.
   Keep unique entries until individually deleted; 100,000 is a performance target,
   not a retention limit.
 - Release automatically when `version.yaml` is added or bumped on `main`.
@@ -26,7 +27,10 @@
 
 - Run in the tray with no permanent window or console. The tray, popup, and EXE use
   the same gray clipboard-outline icon. Tray actions: Show History, Pause/Resume
-  Capture, Exit. Pausing does not affect existing history.
+  Capture, Start at login, Exit. Pausing does not affect existing history.
+- **Start at login** creates a shortcut to the running executable in the
+  current user's Startup folder. Dito starts capture in the tray without opening
+  history. Turning the option off removes that shortcut. No elevation is required.
 - The global shortcut is Ctrl + the US OEM backtick key without Shift. On registration
   failure, warn and leave the tray usable. Save the foreground target before showing
   the popup; reopening an already visible popup only refocuses search.

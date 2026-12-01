@@ -33,8 +33,13 @@ case-insensitive word matching, not arbitrary substring matching. For example,
 | Older / newer page | PageDown / PageUp |
 | Close the popup, keeping capture running | Escape |
 
-The tray menu provides Pause/Resume Capture and Exit. Closing the popup does not
-exit the app. No automatic startup registration is performed.
+The tray menu provides **Pause/Resume Capture**, **Start at login**, and **Exit**.
+Closing the popup does not exit the app. **Start at login** is off by default.
+Turning it on adds a shortcut to your Windows Startup folder and starts Dito in
+the tray at your next sign-in, without opening history. Turn it off to remove
+the shortcut. The checkmark reflects whether that shortcut exists; Windows
+Startup Apps settings can still disable it. If you move Dito, turn it off and
+back on from the new location.
 
 Shift+Enter falls back to plain text for older entries and entries copied without
 HTML or RTF. The destination app decides whether to use the available formatting.
@@ -262,6 +267,9 @@ With a synthetic clip, check that **Hide content** blanks its preview and that
 Alt+Enter removes it after automatic paste but keeps it on manual-paste fallback.
 Use a target Windows will not activate or accept input into to check fallback.
 Automated tests deliberately do not send keys to other apps.
+To check **Start at login**, enable it and sign out and back in; Dito should be
+in the tray with history closed. Disable it and repeat to confirm it stays closed.
+The automated shortcut test uses a temporary folder, not the real Startup folder.
 An isolated native-clipboard integration check was attempted, but Windows denied
 creation of its private window station. Live clipboard round trips, actual shortcut
 conflicts, input injection, and Windows 11-specific interaction remain unverified;

@@ -20,6 +20,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _show;
     private readonly ToolStripMenuItem _pause;
+    private readonly StartupShortcut? _startupShortcut = StartupShortcut.ForCurrentUser();
+    private readonly ToolStripMenuItem _startAtLogin;
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _recallCancellation;
     private PasteTarget? _target;
@@ -49,8 +51,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _form = new SearchForm(search) { Icon = _icon };
         _show = new ToolStripMenuItem("Show History (Ctrl+`)", null, OnShowRequested) { Enabled = false };
         _pause = new ToolStripMenuItem("Pause Capture", null, OnPauseRequested) { Enabled = false };
+        _startAtLogin = new ToolStripMenuItem("Start at login", null, OnStartAtLoginRequested);
         _menu.Items.AddRange([
-            _show, _pause, new ToolStripSeparator(),
+            _show, _pause, _startAtLogin, new ToolStripSeparator(),
             new ToolStripMenuItem("Exit", null, OnExitRequested)
         ]);
         _tray = new NotifyIcon
@@ -91,6 +94,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void ConnectEvents()
     {
         FormsApplication.Idle += OnStartup;
+        _menu.Opening += (_, _) => UpdateStartAtLogin();
         _messages.ClipboardChanged += OnClipboardChanged;
         _messages.HotkeyPressed += OnShowRequested;
         _tray.DoubleClick += OnShowRequested;
@@ -168,6 +172,31 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void OnPauseRequested(object? sender, EventArgs e)
     {
         _capture.SetPaused(!_capture.IsPaused);
+    }
+
+    private void OnStartAtLoginRequested(object? sender, EventArgs e)
+    {
+        if (!_ready || _shuttingDown || _startupShortcut is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _startupShortcut.SetEnabled(!_startupShortcut.IsEnabled);
+        }
+        catch (Exception)
+        {
+            Notify("Start at login could not be changed. Check access to your Windows Startup folder.");
+        }
+
+        UpdateStartAtLogin();
+    }
+
+    private void UpdateStartAtLogin()
+    {
+        _startAtLogin.Enabled = _ready && !_shuttingDown && _startupShortcut is not null;
+        _startAtLogin.Checked = _startupShortcut?.IsEnabled == true;
     }
 
     private void OnPauseChanged(bool paused)
