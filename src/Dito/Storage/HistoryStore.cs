@@ -8,7 +8,7 @@ internal readonly record struct HistoryImportResult(int Added, int Duplicates, i
 internal sealed class HistoryStore : IAsyncDisposable
 {
     private const int PageSize = 100;
-    private const int SchemaVersion = 3;
+    private const int SchemaVersion = 4;
 
     private readonly string _databasePath;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -53,14 +53,20 @@ internal sealed class HistoryStore : IAsyncDisposable
 
     public Task<string?> ReadTextAsync(long id, CancellationToken cancellationToken = default)
     {
-        return RunAsync(() => ReadText(id), cancellationToken);
+        return RunAsync(() => ReadText(id, includeHidden: true), cancellationToken);
     }
+
+    public Task<string?> ReadPreviewAsync(long id, CancellationToken cancellationToken = default) =>
+        RunAsync(() => ReadText(id, includeHidden: false), cancellationToken);
 
     public Task<bool> DeleteEntryAsync(long id) =>
         RunAsync(() => DeleteEntry(id), CancellationToken.None);
 
     public Task<bool> SetLabelAsync(long id, string? label) =>
         RunAsync(() => SetLabel(id, label), CancellationToken.None);
+
+    public Task<bool> SetHiddenAsync(long id, bool isHidden) =>
+        RunAsync(() => SetHidden(id, isHidden), CancellationToken.None);
 
     public Task PromoteEntryAsync(long id) =>
         RunAsync(() => PromoteEntry(id), CancellationToken.None);
@@ -238,6 +244,15 @@ internal sealed class HistoryStore : IAsyncDisposable
             command.ExecuteNonQuery();
         }
 
+        if (version < 4)
+        {
+            command.CommandText = """
+                ALTER TABLE clips ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0;
+                PRAGMA user_version = 4;
+                """;
+            command.ExecuteNonQuery();
+        }
+
         transaction.Commit();
     }
 
@@ -402,6 +417,15 @@ internal sealed class HistoryStore : IAsyncDisposable
         return command.ExecuteNonQuery() != 0;
     }
 
+    private bool SetHidden(long id, bool isHidden)
+    {
+        using var command = Connection.CreateCommand();
+        command.CommandText = "UPDATE clips SET is_hidden = $hidden WHERE id = $id;";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$hidden", isHidden);
+        return command.ExecuteNonQuery() != 0;
+    }
+
     private HistoryPage ReadPage(string match, long? beforeCopyOrder)
     {
         using var command = CreatePageCommand(match, beforeCopyOrder);
@@ -420,7 +444,8 @@ internal sealed class HistoryStore : IAsyncDisposable
                 reader.GetInt64(1),
                 DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(2)),
                 reader.GetString(3),
-                reader.IsDBNull(4) ? null : reader.GetString(4)));
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.GetBoolean(5)));
         }
 
         return new HistoryPage(items, null);
@@ -434,13 +459,13 @@ internal sealed class HistoryStore : IAsyncDisposable
 
         if (match.Length > 0)
         {
-            // Avoid fetching every matching text before sorting a broad prefix search.
+            // Scan in recency order; only fetch visibility for text matches.
             source = "clips INDEXED BY clips_recent";
             conditions.Add("""
-                clips.id IN (
-                    SELECT rowid FROM clips_fts WHERE clips_fts MATCH $match
-                    UNION ALL
-                    SELECT rowid FROM labels_fts WHERE labels_fts MATCH $match
+                (
+                    clips.id IN (SELECT rowid FROM labels_fts WHERE labels_fts MATCH $match)
+                    OR CASE WHEN clips.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH $match)
+                            THEN clips.is_hidden = 0 ELSE 0 END
                 )
                 """);
             command.Parameters.AddWithValue("$match", match);
@@ -457,8 +482,9 @@ internal sealed class HistoryStore : IAsyncDisposable
             SELECT clips.id,
                    clips.copy_order,
                    clips.last_copied_utc_ms,
-                   substr(clips.text, 1, 240),
-                   clips.label
+                   CASE WHEN clips.is_hidden = 0 THEN substr(clips.text, 1, 240) ELSE '' END,
+                   clips.label,
+                   clips.is_hidden
             FROM {source}
             {filter}
             ORDER BY clips.copy_order DESC
@@ -468,10 +494,12 @@ internal sealed class HistoryStore : IAsyncDisposable
         return command;
     }
 
-    private string? ReadText(long id)
+    private string? ReadText(long id, bool includeHidden)
     {
         using var command = Connection.CreateCommand();
-        command.CommandText = "SELECT text FROM clips WHERE id = $id;";
+        command.CommandText = includeHidden
+            ? "SELECT text FROM clips WHERE id = $id;"
+            : "SELECT text FROM clips WHERE id = $id AND is_hidden = 0;";
         command.Parameters.AddWithValue("$id", id);
         return command.ExecuteScalar() as string;
     }

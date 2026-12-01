@@ -39,6 +39,9 @@ internal sealed class HistorySearch : IDisposable
     public Task SetLabelAsync(long id, string label) => ChangeEntryAsync(
         () => _history.SetLabelAsync(id, label), "The label could not be saved. Check history access.");
 
+    public Task SetHiddenAsync(long id, bool isHidden) => ChangeEntryAsync(
+        () => _history.SetHiddenAsync(id, isHidden), "Visibility could not be changed. Check history access.");
+
     public void Search(string query, bool debounce = true)
     {
         _query = query;
@@ -192,7 +195,7 @@ internal sealed class HistorySearch : IDisposable
     {
         try
         {
-            var text = await _history.ReadTextAsync(id, cancellationToken);
+            var text = await _history.ReadPreviewAsync(id, cancellationToken);
             if (!_disposed && !cancellationToken.IsCancellationRequested && _selectedId == id)
             {
                 PreviewChanged?.Invoke(text ?? "");

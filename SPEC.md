@@ -38,7 +38,10 @@
   of a loaded page. Escape, closing the popup, or losing focus hides it.
 - Enter or double-click pastes plain text; Shift+Enter also offers saved HTML/RTF
   alongside plain text. The destination chooses a format. Ctrl+Enter copies plain
-  text without pasting. Without a selection, no recall occurs.
+  text without pasting. Alt+Enter pastes plain text and deletes the selected
+  entry only if Windows accepts the full paste keystroke sequence. Holding
+  Alt+Enter does not trigger additional recalls. Without a selection, no recall
+  occurs.
 - `Dito.exe --import-from-ditto <backup.db> [--dry-run]` requires the tray app to
   be closed and runs without starting capture. Read a backup of the original
   Ditto's SQLite database without writing to it. Import valid `CF_UNICODETEXT`
@@ -105,15 +108,22 @@
 - Schema v2 (`PRAGMA user_version`) adds nullable HTML/RTF BLOBs to v1 without
   changing existing data or FTS. Deduplicate using binary equality of stored plain
   text. Recopies keep the ID and first-copy time, replace formatting (including clearing
-  it for plain copies), preserve the label, and update last-copy time and monotonic
-  `copy_order`. The existing row moves to the top of recent history and matching results.
+  it for plain copies), preserve the label and visibility, and update last-copy
+  time and monotonic `copy_order`. The existing row moves to the top of recent
+  history and matching results.
   Timestamps are UTC Unix milliseconds. On all platforms, successful recall
   moves the existing row to the top of history and matching results without
-  changing its content, formatting, label, or copy timestamps. This includes
-  Windows recall that leaves text ready for manual paste. Preview alone does
-  not reorder entries.
+  changing its content, formatting, label, visibility, or copy timestamps.
+  This includes Windows recall that leaves text ready for manual paste.
+  Successful Windows paste-and-delete removes the entry instead. Preview alone
+  does not reorder entries.
 - Schema v3 adds nullable labels, a label index, delete triggers, and a persistent
   sequence so deleting rows does not reuse their IDs or move copy order backwards.
+- Schema v4 adds per-entry visibility, defaulting to visible. **Hide content**
+  replaces the list text with the label or `Hidden entry`, blanks the preview,
+  and limits matches to the label. **Unhide content** restores ordinary display
+  and search. Neither action reorders an entry or changes recall. Reload the
+  first page of the current query after the change. Hiding does not encrypt data.
 - In each history popup, Delete or **Delete entry** immediately removes the
   selected row and its search entries without confirmation or undo. Delete works
   from the search field, but edits text normally in the label field. Holding the
@@ -145,6 +155,11 @@
   and unchanged clipboard before `SendInput` sends Ctrl+V. On rejection, leave
   the selection ready for manual paste; if replaced externally, leave the newer
   clipboard alone. Do not elevate, hook the keyboard, or force modifier releases.
+- Alt+Enter uses the same safeguards and keeps the entry if injection is rejected
+  or abandoned. Windows does not confirm that the destination processed the paste.
+  Report deletion failure separately from paste failure. Deletion does not clear
+  the system clipboard or securely erase the data. There is no paste-and-delete
+  shortcut on the copy-only Linux frontends.
 - `src\Dito` is the platform-neutral core (`Application`, `Storage`; assembly
   `Dito.Core`). `src\Dito.Windows` (WinForms, `Dito.exe`) and `src\Dito.X11`
   (Avalonia, `Dito.X11`) each have a `Program` that composes the core with

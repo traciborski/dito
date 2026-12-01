@@ -101,6 +101,45 @@ public sealed class HistoryStoreTests
     }
 
     [Fact]
+    public async Task HiddenEntriesOnlyMatchLabelsAndKeepExactTextForRecall()
+    {
+        await using var database = new TestDatabase();
+        await database.Store.InitializeAsync();
+        const string text = "  secret phrase\r\nsecond line  ";
+        var now = DateTimeOffset.UtcNow;
+        var id = await database.Store.RecordCopyAsync(text, now);
+        await database.Store.SetLabelAsync(id, "Work login");
+        var visible = await database.Store.RecordCopyAsync("visible secret phrase", now);
+        var originalOrder = (await database.Store.SearchAsync("work login")).Items[0].CopyOrder;
+
+        Assert.True(await database.Store.SetHiddenAsync(id, true));
+        var rows = (await database.Store.SearchAsync("")).Items;
+        Assert.Equal(new[] { visible, id }, rows.Select(row => row.Id));
+        Assert.Equal(originalOrder, rows[1].CopyOrder);
+        Assert.Empty(rows[1].Preview);
+        Assert.Null(await database.Store.ReadPreviewAsync(id));
+        Assert.Equal(visible, Assert.Single((await database.Store.SearchAsync("secret phr")).Items).Id);
+        Assert.Equal(id, await database.Store.RecordCopyAsync(text, now));
+        await database.Store.DisposeAsync();
+
+        await using var reopened = new HistoryStore(database.Path);
+        await reopened.InitializeAsync();
+        var hidden = Assert.Single((await reopened.SearchAsync("work log")).Items);
+        Assert.Equal(id, hidden.Id);
+        Assert.True(hidden.IsHidden);
+        Assert.Empty(hidden.Preview);
+        Assert.Null(await reopened.ReadPreviewAsync(id));
+        Assert.Equal(text, await reopened.ReadTextAsync(id));
+
+        Assert.True(await reopened.SetHiddenAsync(id, false));
+        var unhidden = (await reopened.SearchAsync("secret phr")).Items[0];
+        Assert.Equal(id, unhidden.Id);
+        Assert.False(unhidden.IsHidden);
+        Assert.Equal(text, unhidden.Preview);
+        Assert.Equal(text, await reopened.ReadPreviewAsync(id));
+    }
+
+    [Fact]
     public async Task DeletingRemovesBothSearchMatchesAndRecopyCreatesAnUnlabelledEntry()
     {
         await using var database = new TestDatabase();
@@ -308,7 +347,10 @@ public sealed class HistoryStoreTests
 
         await database.Store.InitializeAsync();
 
-        Assert.Equal(42, Assert.Single((await database.Store.SearchAsync("saved hist")).Items).Id);
+        var migrated = Assert.Single((await database.Store.SearchAsync("saved hist")).Items);
+        Assert.Equal(42, migrated.Id);
+        Assert.False(migrated.IsHidden);
+        Assert.Equal("saved history", migrated.Preview);
         Assert.Equal(new ClipboardContent("saved history"), await database.Store.ReadFormattedAsync(42));
         var html = "<b>new entry</b>"u8.ToArray();
         var id = await database.Store.RecordCopyAsync(new ClipboardContent("new entry", html), DateTimeOffset.UtcNow);
@@ -327,7 +369,7 @@ public sealed class HistoryStoreTests
             command.CommandText = """
                 CREATE TABLE sentinel (value TEXT);
                 INSERT INTO sentinel VALUES ('keep');
-                PRAGMA user_version = 4;
+                PRAGMA user_version = 5;
                 """;
             command.ExecuteNonQuery();
         }

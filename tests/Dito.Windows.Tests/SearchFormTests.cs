@@ -54,6 +54,7 @@ public sealed class SearchFormTests
         await using var database = new TestDatabase();
         await database.Store.InitializeAsync();
         var id = await database.Store.RecordCopyAsync("selected text", DateTimeOffset.UtcNow);
+        await database.Store.SetHiddenAsync(id, true);
 
         await WinFormsTest.RunAsync(async () =>
         {
@@ -65,15 +66,23 @@ public sealed class SearchFormTests
             form.RecallRequested += (entryId, mode) => recalls.Add((entryId, mode));
 
             Assert.True(RaiseCommandKey(form, Keys.Shift | Keys.Enter));
+            Assert.True(RaiseCommandKey(form, Keys.Alt | Keys.Enter));
             Assert.Empty(recalls);
 
             search.Search("", debounce: false);
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
+            var results = WinFormsTest.Descendants(form).OfType<ListBox>().Single();
+            Assert.Equal("[Hidden entry]", results.GetItemText(Assert.Single(results.Items.Cast<object>())));
             Assert.True(RaiseCommandKey(form, Keys.Enter));
             Assert.True(RaiseCommandKey(form, Keys.Shift | Keys.Enter));
             Assert.True(RaiseCommandKey(form, Keys.Control | Keys.Enter));
-            Assert.Equal([(id, RecallMode.PasteText), (id, RecallMode.PasteFormatted), (id, RecallMode.CopyText)], recalls);
+            Assert.True(RaiseCommandKey(form, Keys.Alt | Keys.Enter));
+            Assert.True(RaiseCommandKey(form, Keys.Alt | Keys.Enter, repeat: true));
+            Assert.Equal([
+                (id, RecallMode.PasteText), (id, RecallMode.PasteFormatted),
+                (id, RecallMode.CopyText), (id, RecallMode.PasteAndDelete)
+            ], recalls);
         });
     }
 
@@ -214,10 +223,11 @@ public sealed class SearchFormTests
         Assert.False(clipboardChecked);
     }
 
-    private static bool RaiseCommandKey(Form form, Keys keys)
+    private static bool RaiseCommandKey(Form form, Keys keys, bool repeat = false)
     {
+        var message = new Message { LParam = repeat ? 1 << 30 : 0 };
         return (bool)typeof(Form).GetMethod("ProcessCmdKey", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(form, [default(Message), keys])!;
+            .Invoke(form, [message, keys])!;
     }
 
     private static bool PreprocessDelete(Control control, bool repeat = false)

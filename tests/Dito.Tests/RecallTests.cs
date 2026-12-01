@@ -112,6 +112,56 @@ public sealed class RecallTests
     }
 
     [Fact]
+    public async Task PasteAndDeleteRemovesHiddenEntryOnlyAfterSendingPlainTextPaste()
+    {
+        await using var database = new TestDatabase();
+        await database.Store.InitializeAsync();
+        const string text = "  secret phrase\r\n";
+        var id = await database.Store.RecordCopyAsync(new ClipboardContent(text, "html"u8.ToArray()), DateTimeOffset.UtcNow);
+        await database.Store.SetLabelAsync(id, "Work login");
+        await database.Store.SetHiddenAsync(id, true);
+        var access = new FakeClipboard();
+        var desktop = new FakeDesktop
+        {
+            OnPaste = () => Assert.Equal(new ClipboardContent(text), access.WrittenContent)
+        };
+
+        var result = await CreateRecall(database, access, desktop).RecallAsync(
+            id, desktop.Target, RecallMode.PasteAndDelete, () => { }, CancellationToken.None);
+
+        Assert.Equal(RecallResult.Pasted, result);
+        Assert.Equal(1, desktop.PasteAttempts);
+        Assert.Null(await database.Store.ReadTextAsync(id));
+        Assert.Empty((await database.Store.SearchAsync("work log")).Items);
+        Assert.Equal(text, access.WrittenText);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PasteAndDeleteKeepsEntryWhenInputIsRejectedOrClipboardChanges(bool clipboardChanged)
+    {
+        await using var database = new TestDatabase();
+        await database.Store.InitializeAsync();
+        var id = await database.Store.RecordCopyAsync("selected", DateTimeOffset.UtcNow);
+        var access = new FakeClipboard();
+        var desktop = new FakeDesktop { AcceptPaste = false };
+
+        var result = await CreateRecall(database, access, desktop).RecallAsync(
+            id, desktop.Target, RecallMode.PasteAndDelete, () =>
+            {
+                if (clipboardChanged)
+                {
+                    access.SequenceNumber++;
+                }
+            }, CancellationToken.None);
+
+        Assert.Equal(clipboardChanged ? RecallResult.ClipboardChanged : RecallResult.ManualPaste, result);
+        Assert.Equal(clipboardChanged ? 0 : 1, desktop.PasteAttempts);
+        Assert.Equal("selected", await database.Store.ReadTextAsync(id));
+    }
+
+    [Fact]
     public async Task ClipboardChangedDuringDismissalCancelsPasteWithoutOverwritingIt()
     {
         await using var database = new TestDatabase();
@@ -181,6 +231,7 @@ public sealed class RecallTests
     {
         public PasteTarget Target { get; } = new(new nint(123), 456, 789);
         public bool ModifiersReleased { get; set; } = true;
+        public bool AcceptPaste { get; set; } = true;
         public Func<bool> CheckForeground { get; set; } = () => true;
         public Action? OnPaste { get; set; }
         public int PasteAttempts { get; private set; }
@@ -194,7 +245,7 @@ public sealed class RecallTests
         {
             PasteAttempts++;
             OnPaste?.Invoke();
-            return clipboardUnchanged();
+            return AcceptPaste && clipboardUnchanged();
         }
     }
 }

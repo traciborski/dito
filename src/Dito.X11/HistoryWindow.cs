@@ -23,6 +23,7 @@ internal sealed class HistoryWindow : Window
     private readonly Button _copy = new() { Content = "Copy", IsEnabled = false };
     private readonly TextBox _label = new() { PlaceholderText = "Optional label", MinWidth = 140, IsEnabled = false };
     private readonly Button _saveLabel = new() { Content = "Save label", IsEnabled = false };
+    private readonly Button _toggleHidden = new() { Content = "Hide content", IsEnabled = false };
     private readonly Button _delete = new() { Content = "Delete entry", IsEnabled = false };
     private readonly Button _pause = new() { Content = "Pause Capture", IsEnabled = false };
     private readonly Button _exit = new() { Content = "Exit" };
@@ -69,6 +70,7 @@ internal sealed class HistoryWindow : Window
         };
         _copy.Click += async (_, _) => await CopySelectedAsync();
         _saveLabel.Click += async (_, _) => await SaveLabelAsync();
+        _toggleHidden.Click += async (_, _) => await ToggleSelectedHiddenAsync();
         _delete.Click += async (_, _) => await DeleteSelectedAsync();
         _newer.Click += (_, _) => _search.LoadNewer();
         _older.Click += (_, _) => _search.LoadOlder();
@@ -153,11 +155,11 @@ internal sealed class HistoryWindow : Window
             Spacing = 8,
             Children = { _newer, _older, _copy, _pause, _exit }
         };
-        var entryActions = new StackPanel
+        var entryActions = new WrapPanel
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Children = { _label, _saveLabel, _delete }
+            ItemSpacing = 8,
+            LineSpacing = 8,
+            Children = { _label, _saveLabel, _toggleHidden, _delete }
         };
         var grid = new Grid
         {
@@ -316,12 +318,24 @@ internal sealed class HistoryWindow : Window
         }
     }
 
+    private async Task ToggleSelectedHiddenAsync()
+    {
+        if (!_copying && !_search.IsChanging && Selected is { } selected)
+        {
+            _query.Focus();
+            await _search.SetHiddenAsync(selected.Id, !selected.IsHidden);
+        }
+    }
+
     private void UpdateEntryActions()
     {
-        var enabled = Selected is not null && !_copying;
+        var selected = Selected;
+        var enabled = selected is not null && !_copying;
         _copy.IsEnabled = enabled;
         _label.IsEnabled = enabled;
         _saveLabel.IsEnabled = enabled;
+        _toggleHidden.IsEnabled = enabled;
+        _toggleHidden.Content = selected?.IsHidden == true ? "Unhide content" : "Hide content";
         _delete.IsEnabled = enabled;
     }
 
@@ -329,6 +343,11 @@ internal sealed class HistoryWindow : Window
     {
         public override string ToString()
         {
+            if (Entry.IsHidden)
+            {
+                return Entry.Label is null ? "[Hidden entry]" : $"[{Entry.Label}]";
+            }
+
             var preview = Entry.Preview.ReplaceLineEndings(" ").Replace('\t', ' ');
             return Entry.Label is null ? preview : $"[{Entry.Label}] {preview}";
         }

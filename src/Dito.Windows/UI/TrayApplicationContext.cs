@@ -251,6 +251,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
             case RecallResult.ClipboardChanged:
                 Notify("The clipboard changed before paste. Nothing was pasted; select the entry again.");
                 break;
+            case RecallResult.PastedButNotDeleted:
+                Notify("Paste was sent, but the history entry could not be deleted. Check history access.");
+                break;
         }
     }
 

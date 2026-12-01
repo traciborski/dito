@@ -6,7 +6,8 @@ internal enum RecallMode
 {
     CopyText,
     PasteText,
-    PasteFormatted
+    PasteFormatted,
+    PasteAndDelete
 }
 
 internal enum RecallResult
@@ -16,7 +17,8 @@ internal enum RecallResult
     ManualPaste,
     ClipboardBusy,
     ClipboardChanged,
-    EntryMissing
+    EntryMissing,
+    PastedButNotDeleted
 }
 
 internal sealed class RecallController
@@ -66,7 +68,22 @@ internal sealed class RecallController
             result = pasted ? RecallResult.Pasted : RecallResult.ManualPaste;
         }
 
-        await _history.PromoteEntryAsync(entryId);
+        if (mode == RecallMode.PasteAndDelete && result == RecallResult.Pasted)
+        {
+            try
+            {
+                await _history.DeleteEntryAsync(entryId);
+            }
+            catch (Exception)
+            {
+                return RecallResult.PastedButNotDeleted;
+            }
+        }
+        else
+        {
+            await _history.PromoteEntryAsync(entryId);
+        }
+
         return result;
     }
 

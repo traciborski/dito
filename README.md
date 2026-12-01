@@ -28,6 +28,7 @@ case-insensitive word matching, not arbitrary substring matching. For example,
 | Paste as plain text into the previously active app | Enter |
 | Paste with original formatting when available | Shift+Enter |
 | Copy plain text without pasting | Ctrl+Enter |
+| Paste as plain text and delete from Dito history | Alt+Enter |
 | Delete the selected entry without confirmation | Delete |
 | Older / newer page | PageDown / PageUp |
 | Close the popup, keeping capture running | Escape |
@@ -43,6 +44,10 @@ injection (for example into an elevated app), the selected text remains ready fo
 manual Ctrl+V. If another app changes the clipboard during recall, automatic paste
 is canceled instead of overwriting that newer copy. Opening from the tray may not
 provide a usable target; the keyboard shortcut is the primary recall workflow.
+
+Alt+Enter removes the entry only when Windows accepts the paste keystrokes, not
+when manual paste is needed. Windows cannot confirm that the destination actually
+pasted. The text stays on the system clipboard. Linux frontends do not offer this shortcut.
 
 #### Import from the original Ditto
 
@@ -102,7 +107,7 @@ You don't need to launch the X11 app or install .NET. Disabling the extension
 stops capture. The extension and native X11 app share Linux history if used in
 separate sessions.
 
-### Find by label or delete an entry (all platforms)
+### Label, hide, or delete an entry (all platforms)
 
 Select an entry, type an **Optional label**, and choose **Save label** (or press
 Enter in the label field). For example, label `alice@example.com` as `email`,
@@ -111,11 +116,16 @@ label. The usual search rules apply: all terms must match the clip text or its
 label. Labels can be shared by multiple entries, survive recopies, and can be
 cleared by saving a blank label.
 
+Choose **Hide content** to show only the label (or `Hidden entry`) in the list,
+blank the preview, and exclude the clip text from search. You can still recall the
+entry or choose **Unhide content** to restore normal display and search. Hiding is
+a display and search preference, not encryption.
+
 Press **Delete** or choose **Delete entry** to remove the selected result without
 confirmation or undo. With a result selected, Delete removes it even while the
 search box is focused; in the label field, Delete edits the label as usual.
 Deleting an entry does not clear the system clipboard.
-This version upgrades the history database; v0.2.0 and older cannot read it
+This version upgrades the history database; v0.4.0 and older cannot read it
 after the upgrade.
 
 ## Data and privacy
@@ -129,10 +139,9 @@ endings stay as copied. This does not rewrite existing history or the system
 clipboard. On Windows, clips that need trimming are saved as plain text only.
 
 Copying text that matches a stored entry after trimming moves it to the top and
-replaces its saved formatting without adding a row or removing its label.
-Successfully recalling an entry (copy or paste) also moves it to the top, without
-changing its saved content or label. Highlighting an entry for preview does not
-reorder it.
+replaces its saved formatting without adding a row or changing its label or
+visibility. Successfully recalling an entry also moves it to the top unless
+Windows paste-and-delete removes it. Previewing an entry does not reorder it.
 
 **Storage is unencrypted and may retain secrets indefinitely.** HTML and RTF can
 also include source metadata or embedded content not shown in the preview. There
@@ -247,10 +256,12 @@ The 150 ms typing debounce is additional to database query time.
 ### Remaining manual checks
 
 Before relying on automatic paste, check the real shortcut, capture, pause/resume,
-Escape/focus-loss dismissal, Ctrl+Enter, and both paste shortcuts in a disposable
+Escape/focus-loss dismissal, Ctrl+Enter, and the paste shortcuts in a disposable
 text editor. Compare Enter and Shift+Enter with styled text in a rich-text editor.
-Also check the manual-paste fallback against a target Windows will not activate
-or accept input into. Automated tests deliberately do not send keys to other apps.
+With a synthetic clip, check that **Hide content** blanks its preview and that
+Alt+Enter removes it after automatic paste but keeps it on manual-paste fallback.
+Use a target Windows will not activate or accept input into to check fallback.
+Automated tests deliberately do not send keys to other apps.
 An isolated native-clipboard integration check was attempted, but Windows denied
 creation of its private window station. Live clipboard round trips, actual shortcut
 conflicts, input injection, and Windows 11-specific interaction remain unverified;

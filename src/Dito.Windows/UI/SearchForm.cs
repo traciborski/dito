@@ -27,6 +27,7 @@ internal sealed class SearchForm : Form
     private readonly Button _older = new() { Text = "Older", AutoSize = true, Enabled = false };
     private readonly TextBox _label = new() { PlaceholderText = "Optional label", Width = 160, Enabled = false };
     private readonly Button _saveLabel = new() { Text = "Save label", AutoSize = true, Enabled = false };
+    private readonly Button _toggleHidden = new() { Text = "Hide content", AutoSize = true, Enabled = false };
     private readonly Button _delete = new() { Text = "Delete entry", AutoSize = true, Enabled = false };
     private readonly Label _status = new() { AutoSize = true, Dock = DockStyle.Fill };
     private bool _updatingResults;
@@ -161,6 +162,12 @@ internal sealed class SearchForm : Form
             return true;
         }
 
+        if (keyData == Keys.Enter && _toggleHidden.Focused)
+        {
+            _ = ToggleSelectedHiddenAsync();
+            return true;
+        }
+
         if (_label.Focused)
         {
             return base.ProcessCmdKey(ref message, keyData);
@@ -171,11 +178,16 @@ internal sealed class SearchForm : Form
             Keys.Enter => RecallMode.PasteText,
             Keys.Shift | Keys.Enter => RecallMode.PasteFormatted,
             Keys.Control | Keys.Enter => RecallMode.CopyText,
+            Keys.Alt | Keys.Enter => RecallMode.PasteAndDelete,
             _ => (RecallMode?)null
         };
         if (!_recalling && recallMode.HasValue)
         {
-            RequestRecall(recallMode.Value);
+            if (recallMode != RecallMode.PasteAndDelete || (message.LParam.ToInt64() & (1L << 30)) == 0)
+            {
+                RequestRecall(recallMode.Value);
+            }
+
             return true;
         }
 
@@ -231,7 +243,7 @@ internal sealed class SearchForm : Form
         content.Panel2.Controls.Add(_preview);
 
         var navigation = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-        navigation.Controls.AddRange([_newer, _older, _label, _saveLabel, _delete]);
+        navigation.Controls.AddRange([_newer, _older, _label, _saveLabel, _toggleHidden, _delete]);
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -250,7 +262,8 @@ internal sealed class SearchForm : Form
         layout.Controls.Add(_status, 0, 3);
         layout.Controls.Add(new Label
         {
-            Text = "Enter: text   Shift+Enter: formatted   Ctrl+Enter: copy   Del: delete   PgUp/PgDn   Esc",
+            Text = "Enter: text   Shift+Enter: formatted   Ctrl+Enter: copy\n" +
+                "Alt+Enter: paste and delete   Del: delete   PgUp/PgDn   Esc",
             AutoSize = true,
             ForeColor = SystemColors.GrayText
         }, 0, 4);
@@ -270,6 +283,7 @@ internal sealed class SearchForm : Form
         _newer.Click += OnNewerClicked;
         _older.Click += OnOlderClicked;
         _saveLabel.Click += async (_, _) => await SaveLabelAsync();
+        _toggleHidden.Click += async (_, _) => await ToggleSelectedHiddenAsync();
         _delete.Click += async (_, _) => await DeleteSelectedAsync();
         _search.Loading += OnLoading;
         _search.ResultsChanged += OnResultsChanged;
@@ -349,11 +363,23 @@ internal sealed class SearchForm : Form
         }
     }
 
+    private async Task ToggleSelectedHiddenAsync()
+    {
+        if (!_recalling && !_search.IsChanging && _results.SelectedItem is HistoryListItem item)
+        {
+            _searchBox.Focus();
+            await _search.SetHiddenAsync(item.Id, !item.IsHidden);
+        }
+    }
+
     private void UpdateEntryActions()
     {
-        var enabled = !_recalling && _results.SelectedItem is HistoryListItem;
+        var item = _results.SelectedItem as HistoryListItem;
+        var enabled = !_recalling && item is not null;
         _label.Enabled = enabled;
         _saveLabel.Enabled = enabled;
+        _toggleHidden.Enabled = enabled;
+        _toggleHidden.Text = item?.IsHidden == true ? "Unhide content" : "Hide content";
         _delete.Enabled = enabled;
     }
 
@@ -452,6 +478,12 @@ internal sealed class SearchForm : Form
     {
         if (e.ListItem is HistoryListItem item)
         {
+            if (item.IsHidden)
+            {
+                e.Value = item.Label is null ? "[Hidden entry]" : $"[{item.Label}]";
+                return;
+            }
+
             var preview = string.IsNullOrWhiteSpace(item.Preview)
                 ? "[Whitespace]"
                 : item.Preview.Replace("\r\n", " | ").Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');

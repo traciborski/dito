@@ -65,6 +65,11 @@ export async function run() {
     menu._entry.set_text('example ema');
     await until(() => menu._rows[0]?.id === id && menu._preview.text.includes('first line'), 'search by label');
     check((await readPage()).items[0].id !== id, 'Preview changed history recency');
+    menu._toggleHiddenButton.emit('clicked');
+    await until(() => menu._rows[0]?.isHidden && menu._toggleHiddenButton.label === 'Unhide content', 'hide content');
+    check(menu._rows[0].row.get_child().text === '[Example email]', 'Hidden content was displayed in the row');
+    check(menu._preview.text === '', 'Hidden content was displayed in the preview');
+    check((await readPage('project caf')).items.length === 0, 'Hidden content was searchable');
     await menu._copySelected();
     check(!menu.menu.isOpen, 'Recall did not close the popup');
     check(await readSyntheticClipboard() === text, 'Recall did not offer exact clipboard text');
@@ -114,7 +119,9 @@ export async function run() {
     const reopened = extension._menu;
     reopened.menu.open();
     reopened._entry.set_text('example ema');
-    await until(() => reopened._rows[0]?.id === id, 'label persisted after restarting extension');
+    await until(() => reopened._rows[0]?.id === id && reopened._rows[0].isHidden, 'label and visibility persisted');
+    reopened._toggleHiddenButton.emit('clicked');
+    await until(() => reopened._preview.text.includes('first line'), 'unhide content');
     const deletePress = {
         type: () => Clutter.EventType.KEY_PRESS,
         get_key_symbol: () => Clutter.KEY_Delete,

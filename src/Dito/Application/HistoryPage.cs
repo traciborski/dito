@@ -5,7 +5,8 @@ internal sealed record HistoryListItem(
     long CopyOrder,
     DateTimeOffset LastCopiedAt,
     string Preview,
-    string? Label);
+    string? Label,
+    bool IsHidden);
 
 internal sealed record HistoryPage(
     IReadOnlyList<HistoryListItem> Items,

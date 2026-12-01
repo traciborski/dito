@@ -106,9 +106,10 @@ const HistoryMenu = GObject.registerClass(class DitoHistoryMenu extends PanelMen
         this._label.clutter_text.activatable = true;
         this._label.clutter_text.connect('activate', () => this._saveLabel());
         this._saveLabelButton = button('Save label', () => this._saveLabel());
+        this._toggleHiddenButton = button('Hide content', () => this._toggleHidden());
         this._deleteButton = button('Delete entry', () => void this._changeSelectedAsync('delete'));
         const entryActions = new St.BoxLayout({style: 'spacing: 6px;'});
-        for (const control of [this._label, this._saveLabelButton, this._deleteButton])
+        for (const control of [this._label, this._saveLabelButton, this._toggleHiddenButton, this._deleteButton])
             entryActions.add_child(control);
         addContent(this.menu, entryActions);
         this._status = new St.Label({x_expand: true});
@@ -165,6 +166,7 @@ const HistoryMenu = GObject.registerClass(class DitoHistoryMenu extends PanelMen
         this._selected = -1;
         this._preview.text = '';
         this._label.set_text('');
+        this._toggleHiddenButton.label = 'Hide content';
         this._next = null;
         this._buttons(false);
         this._status.text = 'Searching...';
@@ -190,13 +192,15 @@ const HistoryMenu = GObject.registerClass(class DitoHistoryMenu extends PanelMen
 
             this._next = page.nextCursor;
             this._rows = page.items.map((entry, index) => {
-                const preview = entry.label ? `[${entry.label}] ${entry.preview}` : entry.preview;
+                const preview = entry.isHidden
+                    ? `[${entry.label ?? 'Hidden entry'}]`
+                    : entry.label ? `[${entry.label}] ${entry.preview}` : entry.preview;
                 const label = new St.Label({text: preview.replace(/[\r\n\t\0]/g, ' ')});
                 label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
                 const row = new St.Button({child: label, x_expand: true, style_class: 'button', can_focus: true});
                 row.connect('clicked', () => this._select(index));
                 this._results.add_child(row);
-                return {id: entry.id, label: entry.label, row};
+                return {id: entry.id, label: entry.label, isHidden: entry.isHidden, row};
             });
             this._status.text = this._rows.length ? 'Enter copies selected text. Paste it in your other app.'
                 : query.trim() ? 'No matching entries.' : 'Clipboard history is empty.';
@@ -216,6 +220,7 @@ const HistoryMenu = GObject.registerClass(class DitoHistoryMenu extends PanelMen
         this._copyButton.reactive = hasEntries;
         this._label.clutter_text.editable = hasEntries;
         this._saveLabelButton.reactive = hasEntries;
+        this._toggleHiddenButton.reactive = hasEntries;
         this._deleteButton.reactive = hasEntries;
     }
 
@@ -236,8 +241,9 @@ const HistoryMenu = GObject.registerClass(class DitoHistoryMenu extends PanelMen
 
         this._rows[this._selected]?.row.remove_style_pseudo_class('selected');
         this._selected = index;
-        const {id, label, row} = this._rows[index];
+        const {id, label, isHidden, row} = this._rows[index];
         this._label.set_text(label ?? '');
+        this._toggleHiddenButton.label = isHidden ? 'Unhide content' : 'Hide content';
         row.add_style_pseudo_class('selected');
         const adjustment = this._list.vadjustment;
         adjustment.clamp_page(row.y, row.y + row.height);
@@ -248,7 +254,7 @@ const HistoryMenu = GObject.registerClass(class DitoHistoryMenu extends PanelMen
 
     async _loadPreviewAsync(id, revision) {
         try {
-            const text = await this._history.send({operation: 'read', id},
+            const text = await this._history.send({operation: 'preview', id},
                 () => revision === this._previewRevision);
             if (revision === this._previewRevision)
                 this._preview.text = (text ?? '').replaceAll('\0', '\u2400');
@@ -288,10 +294,16 @@ const HistoryMenu = GObject.registerClass(class DitoHistoryMenu extends PanelMen
     }
 
     _saveLabel() {
-        void this._changeSelectedAsync('setLabel', this._label.get_text());
+        void this._changeSelectedAsync('setLabel', {label: this._label.get_text()});
     }
 
-    async _changeSelectedAsync(operation, label) {
+    _toggleHidden() {
+        const entry = this._rows[this._selected];
+        if (entry)
+            void this._changeSelectedAsync('setHidden', {isHidden: !entry.isHidden});
+    }
+
+    async _changeSelectedAsync(operation, fields) {
         const entry = this._rows[this._selected];
         if (!entry || this._recalling || this._changing)
             return;
@@ -300,14 +312,17 @@ const HistoryMenu = GObject.registerClass(class DitoHistoryMenu extends PanelMen
         this._changing = true;
         this._entry.grab_key_focus();
         try {
-            await this._history.send({operation, id: entry.id, label});
+            await this._history.send({operation, id: entry.id, ...fields});
             if (revision === this._revision)
                 this._queueSearch(false);
         } catch {
             if (revision === this._revision) {
-                this._status.text = operation === 'delete'
-                    ? 'The entry could not be deleted. Check history access.'
-                    : 'The label could not be saved. Check history access.';
+                const message = {
+                    delete: 'The entry could not be deleted.',
+                    setLabel: 'The label could not be saved.',
+                    setHidden: 'Visibility could not be changed.',
+                }[operation];
+                this._status.text = `${message} Check history access.`;
             }
         } finally {
             this._changing = false;

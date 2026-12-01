@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Hide individual entries from list previews and content search without affecting recall.
+- On Windows, Alt+Enter pastes plain text and deletes the entry after Windows accepts the
+  paste keystrokes. The entry is kept if automatic paste is unavailable.
+- Upgrade existing history in place; Dito 0.4.0 and older cannot read the upgraded database.
+
 ## 0.4.0
 
 - Import Unicode text history from a Ditto database backup with the Windows

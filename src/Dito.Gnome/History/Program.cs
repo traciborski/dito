@@ -72,7 +72,7 @@ internal static class Program
             var page = await history.SearchAsync(request.Query ?? "", request.Cursor);
             return new
             {
-                items = page.Items.Select(item => new { id = item.Id.ToString(), item.Preview, item.Label }),
+                items = page.Items.Select(item => new { id = item.Id.ToString(), item.Preview, item.Label, item.IsHidden }),
                 nextCursor = page.NextCursor?.ToString()
             };
         }
@@ -80,6 +80,11 @@ internal static class Program
         if (request.Operation == "read" && request.Id.HasValue)
         {
             return await history.ReadTextAsync(request.Id.Value);
+        }
+
+        if (request.Operation == "preview" && request.Id is { } previewId)
+        {
+            return await history.ReadPreviewAsync(previewId);
         }
 
         if (request.Operation == "promote" && request.Id is { } promotedId)
@@ -98,9 +103,14 @@ internal static class Program
             return await history.SetLabelAsync(labelId, request.Label);
         }
 
+        if (request.Operation == "setHidden" && request.Id is { } hiddenId && request.IsHidden is { } isHidden)
+        {
+            return await history.SetHiddenAsync(hiddenId, isHidden);
+        }
+
         throw new InvalidDataException();
     }
 
     private sealed record Request(
-        string Operation, string? Text, long CopiedAt, string? Query, long? Cursor, long? Id, string? Label);
+        string Operation, string? Text, long CopiedAt, string? Query, long? Cursor, long? Id, string? Label, bool? IsHidden);
 }
